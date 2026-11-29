@@ -115,11 +115,16 @@ async function recordDiff(record, original, staged, operations, source) {
     if (after !== null) await copyChecked(staged.dir, afterDir, name, after);
     changes.push({ path: name, before, after });
   }
-  const diff = await run('git', ['-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', 'diff', '--no-index',
-    '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--', 'before', 'after'], { cwd: record, capture: true });
-  if (diff.code !== 1) requireSuccess(diff);
-  await fs.writeFile(path.join(record, 'changes.diff'), diff.stdout);
-  return { changes, diffSha256: sha256(diff.stdout) };
+  const diff = await directoryDiff(record);
+  await fs.writeFile(path.join(record, 'changes.diff'), diff);
+  return { changes, diffSha256: sha256(diff) };
+}
+
+export async function directoryDiff(directory) {
+  const result = await run('git', ['-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', 'diff', '--no-index',
+    '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--', 'before', 'after'], { cwd: directory, capture: true });
+  if (result.code !== 1) requireSuccess(result);
+  return result.stdout;
 }
 
 export function requireFeatureIds(featureIds) {
@@ -133,7 +138,26 @@ export async function prepareSelection(root, target, featureIds) {
   const context = await readReviewEvidence(root, target);
   const proposal = await readProposalFeatures(root, context.manifest.scanId, target);
   if (!proposal.features) throw new Error(proposal.reason);
-  const features = selectFeatures(proposal.features, featureIds);
+  return prepareFeatures(root, context, selectFeatures(proposal.features, featureIds));
+}
+
+export async function prepareConfigSelection(root, target, reviewHash, choices) {
+  const context = await readReviewEvidence(root, target);
+  if (sha256(context.reviewBytes) !== reviewHash) throw new Error('查看差异后审查已更换，请重新选择配置');
+  if (!choices.length) throw new Error('请先选择要采纳的配置');
+  const files = new Map(context.review.items.filter(item => item.kind === 'config').map(item => [item.path, item]));
+  const features = choices.map(({ path: source, destination, side }) => {
+    const item = files.get(source);
+    if (!item) throw new Error('此配置不在本次审查内：' + source);
+    const shared = item.comparison.mappings.filter(mapping => mapping.source === destination).map(mapping => mapping.side);
+    return { id: destination, title: source, sides: shared.length ? shared : [side],
+      operations: [{ type: 'file', path: source, destination, side }] };
+  });
+  return prepareFeatures(root, context, features, 'configs');
+}
+
+async function prepareFeatures(root, context, features, selection) {
+  const { target } = context;
   const operations = selectedOperations(features);
   const original = await checkBaseline(root, context, operations);
   const dependencyOps = operations.filter(op => op.type === 'dependency');
@@ -154,6 +178,7 @@ export async function prepareSelection(root, target, featureIds) {
     const { changes, diffSha256 } = await recordDiff(record, original, staged, operations, context.manifest.source);
     const plan = { schema: 1, preparedAt: new Date().toISOString(), scanId: context.manifest.scanId, reviewHash: sha256(context.reviewBytes),
       target, features, dependencies, changes, diffSha256 };
+    if (selection) plan.selection = selection;
     const bytes = json(plan), id = sha256(bytes);
     await fs.writeFile(path.join(record, 'plan.json'), bytes);
     const destination = await safePath(store, id);

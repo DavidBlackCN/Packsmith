@@ -8,6 +8,7 @@ import path from 'node:path';
 import { unzipSync } from 'fflate';
 import { initializeTarget } from '../tools/lib/target-init.mjs';
 import { createTarget } from '../tools/lib/target-management.mjs';
+import { runMenu } from '../tools/menu.mjs';
 import { verifyApprovedFeature } from './verify-apply.mjs';
 
 const repo = path.resolve(import.meta.dirname, '..');
@@ -123,10 +124,25 @@ try {
   const listing = cli('targets');
   assert.ok(listing.includes(primary.id) && listing.includes(other.id));
   const multiBefore = await snapshot(packs);
-  for (const target of [primary, other]) {
-    cli('check', '--target', target.id);
-    cli('build', '--target', target.id);
-  }
+  const menuChoices = ['检查与构建', '检查多个 Target', '检查与构建', '构建多个 Target', null];
+  const batchLog = [];
+  await runMenu(root, {
+    choose(title, labels) {
+      const label = menuChoices.shift();
+      if (label === null) return null;
+      assert.ok(labels.includes(label), title + ' 缺少菜单项 ' + label);
+      return labels.indexOf(label);
+    },
+    chooseMany(_, labels) {
+      assert.deepEqual(labels, [primary.id, other.id]);
+      return [0, 1];
+    },
+    error: reason => assert.fail(reason),
+    write: line => batchLog.push(line),
+    status: (_, line) => batchLog.push(line),
+  });
+  assert.ok(batchLog.includes('检查成功：' + primary.id + '、' + other.id));
+  assert.ok(batchLog.includes('构建成功：' + primary.id + '、' + other.id));
   await verifyArtifacts(primary, 'fabric-loader', '0.16.14');
   await verifyArtifacts(other, 'neoforge', '21.1.172');
   assert.deepEqual(await snapshot(packs), multiBefore, '双 Target 检查或构建改动了源文件');

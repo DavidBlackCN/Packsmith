@@ -9,6 +9,7 @@ const options = [
   ['检查与构建', '校验 Target 并导出整合包'],
   ['提交已暂存的改动', '使用 czg 提交 Git 暂存区的改动'],
   ['管理 Target', '切换、新建、登记或移除 Target'],
+  ['管理 Mod 依赖', '查看、添加、移除或更新指定 Mod'],
 ].map(([text, detail], index) => ({ index, text, detail }));
 const frame = (overrides = {}) => renderHome({ version: '3.0.0-dev.0', workspace: '我的工作区',
   target: 'fabric-main', options, active: 0, columns: 92, rows: 24, color: false, ascii: false, ...overrides });
@@ -20,7 +21,7 @@ test('宽屏按工作流、Git、Target 分组，选中动作与详情并列', (
   assert.match(home, /WORKFLOW +Review & Apply/);
   assert.match(home, /来源 +采集清单与当前 Target/);
   assert.match(home, /结果 +预览差异，确认后写入并构建/);
-  assert.match(home, /WORKFLOW[\s\S]+REPOSITORY[\s\S]+CONTEXT/);
+  assert.match(home, /WORKFLOW[\s\S]+REPOSITORY[\s\S]+TARGETS/);
   assert.match(home, /▌ \[2\] +≡ +审查与应用/);
   assert.doesNotMatch(home, /\x1b|[\r\n]$/);
 });
@@ -44,7 +45,7 @@ test('窄屏将动作说明紧接在选中项下方，短屏仍可找到焦点�
   assert.match(narrow, /来源 +Git 暂存区/);
   assert.match(narrow, /pnpm mp help/);
   for (const [columns, rows] of [[160, 34], [92, 24], [44, 22], [44, 16], [80, 12], [32, 8]]) {
-    for (const active of [0, 3, 4]) {
+    for (const active of [0, 3, 4, 5]) {
       const result = frame({ columns, rows, active });
       assert.ok(result.split('\n').length < rows, '留出输入行 ' + columns + '×' + rows);
       assert.ok(result.includes('▌ [' + (active + 1) + ']'));

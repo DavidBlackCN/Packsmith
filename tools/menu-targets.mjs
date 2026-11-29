@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { artifactsForPlatform, initializeTarget, platformForArtifacts, targetLoaders } from './lib/target-init.mjs';
 import { createTarget, discoverTargets, registerTarget, removeTarget } from './lib/target-management.mjs';
+import { field } from './lib/terminal.mjs';
 import { isTargetId, loadWorkspace, selectTarget } from './lib/workspace.mjs';
 
 const artifactNames = { modrinth: 'Modrinth (.mrpack)', curseforge: 'CurseForge (.zip)', serverpack: '服务器包 (.zip)' };
@@ -94,18 +95,45 @@ async function addTarget(root, workspace, ui) {
   return selectTarget(updated, id);
 }
 
-export async function manageTargets(root, current, ui) {
+async function fromMrpack(root, workspace, ui, ensurePakku) {
+  const input = await ui.ask('本地 .mrpack 文件', { section: 'IMPORT MRPACK', context: '选择要转换为新 Target 的 Modrinth 整合包' });
+  if (!input) return null;
+  const { inspectMrpack, importMrpack } = await import('./lib/import-mrpack.mjs');
+  const pack = await inspectMrpack(path.resolve(root, input.replace(/^"(.*)"$/u, '$1')));
+  const id = await askId(ui, workspace, pack.spec.name + ' · ' + pack.spec.version);
+  if (!id) return null;
+  const target = { id, path: 'packs/' + id, artifacts: await chooseArtifacts(ui, 'modrinth', pack.spec.name) };
+  if (!target.artifacts || (ensurePakku && !await ensurePakku())) return null;
+  ui.status('progress', '正在临时工程中核对依赖并重新导出 MRPACK…');
+  const updated = await importMrpack(root, target, pack, async ({ releases, changedDownloads }) => {
+    for (const entry of releases) ui.write(field(entry.path) + '  ' + field(entry.projectId) + ' / ' + field(entry.versionId));
+    if (changedDownloads.length) ui.status('info', '以下文件将使用 Pakku 导出的下载地址，文件哈希一致：' + changedDownloads.join('、'));
+    return ui.confirm('将已验证的 MRPACK 转换结果登记为新 Target？', { section: 'IMPORT MRPACK',
+      facts: [['来源文件', pack.file], ['原包 SHA-256', pack.sha256], ['Target ID', id], ['新建目录', target.path],
+        ['整合包', pack.spec.name + ' ' + pack.spec.version], ['Minecraft', pack.spec.mc],
+        [loaderNames[pack.spec.loader], pack.spec.loaderVersion], ['已验证下载', releases.length + ' 个'],
+        ['覆盖文件', pack.overrides.length + ' 个'], artifactFact(target.artifacts)],
+      yesLabel: '是，导入并登记', noLabel: '否，返回',
+    });
+  });
+  if (!updated) return null;
+  ui.status('ok', '已导入 ' + target.path + '，当前 Target 为 ' + id + '。');
+  return selectTarget(updated, id);
+}
+
+export async function manageTargets(root, current, ui, ensurePakku) {
   const workspace = await loadWorkspace(root);
   current = workspace.targets.find(target => target.id === current?.id);
-  const action = await ui.choose('管理 Target', ['切换当前 Target', '从零新建 Target', '登记已有工程', '从工作区移除 Target'], {
+  const action = await ui.choose('管理 Target', ['切换当前 Target', '从零新建 Target', '登记已有工程', '从工作区移除 Target', '从本地 MRPACK 导入'], {
     section: 'MANAGE TARGETS', context: path.basename(root),
     descriptions: ['选择本次会话要审查或构建的 Target。', '创建一个新的 Pakku 工程并写入 workspace.json。',
-      '登记 packs/ 下已有的 Pakku 工程。', '移除登记并保留工程目录。'],
+      '登记 packs/ 下已有的 Pakku 工程。', '移除登记并保留工程目录。', '按原包的依赖版本、侧别和覆盖文件转换为新工程。'],
   });
   if (action === null) return current;
   if (action === 0) return await pickTarget(root, workspace, current, ui) ?? current;
   if (action === 1) return await newTarget(root, workspace, ui) ?? current;
   if (action === 2) return await addTarget(root, workspace, ui) ?? current;
+  if (action === 4) return await fromMrpack(root, workspace, ui, ensurePakku) ?? current;
   if (workspace.targets.length === 1) {
     ui.status('info', '工作区至少需要一个 Target。请先新建或登记另一个工程。');
     return current;

@@ -67,7 +67,8 @@ export async function verifyApprovedFeature(root, target, other) {
   const menu = [];
   await reviewFromMenu(root, target, {
     write: line => menu.push(line),
-    choose: (_, choices) => {
+    choose: (_, choices, { section }) => {
+      if (section === 'REVIEW ACTION') return choices.indexOf('按功能提案选择');
       assert.match(choices[0], /使用已有审查/);
       return 0;
     },
@@ -106,4 +107,40 @@ export async function verifyApprovedFeature(root, target, other) {
     }
   }
   console.log('菜单与 CLI 预览差异一致。部分批准、过期候选拦截和两次构建的实际产物均通过验证。');
+
+  // A fresh intake has no proposal. Adopt just the selected config through the same publish/build path.
+  cli('intake', path.join(root, game));
+  cli('review', '--target', target.id, '--offline');
+  await assert.rejects(fs.access(path.join(root, '.intake/current/proposal.json')), { code: 'ENOENT' });
+  const configLog = [];
+  await reviewFromMenu(root, target, {
+    write: line => configLog.push(line),
+    choose(_, labels, { section }) {
+      if (section === 'REVIEW MODE') return 0;
+      if (section === 'REVIEW ACTION') return labels.indexOf('按文件查看与采纳配置');
+      assert.equal(section, 'CONFIG DIFF');
+      const ready = labels.findIndex(label => label.startsWith('预览已选的'));
+      return ready >= 0 ? ready : labels.indexOf(visual);
+    },
+    confirm(_, { section, facts }) {
+      if (section === 'CONFIG SELECTION') {
+        assert.ok(configLog.at(-1).includes('+{"enabled":true}'));
+        assert.equal(Object.fromEntries(facts).写入位置, target.path + '/' + visual);
+      } else {
+        assert.equal(section, 'APPLY');
+        assert.equal(Object.fromEntries(facts).所选配置位置, '1 项');
+      }
+      return true;
+    },
+  }, () => true);
+  assert.equal(await fs.readFile(path.join(root, target.path, visual), 'utf8'), '{"enabled":true}\n');
+  assert.deepEqual(status(), [lockPath, target.path + '/' + destination, target.path + '/' + visual].sort());
+  await assert.rejects(fs.access(path.join(root, '.intake/current/proposal.json')), { code: 'ENOENT' });
+  const configOut = /产物：(.+)/.exec(configLog.join('\n'))[1].trim();
+  for (const artifact of (await read(path.relative(root, path.join(configOut, 'build-report.json')))).artifacts) {
+    const archive = unzipSync(await fs.readFile(path.join(configOut, artifact.name)));
+    const archived = (artifact.kind === 'modrinth' ? 'overrides/' : '') + visual;
+    assert.equal(Buffer.from(archive[archived]).toString('utf8'), '{"enabled":true}\n');
+  }
+  console.log('无提案时，按文件采纳的配置已写入正式 Target，并进入 MRPACK 和服务端 ZIP。');
 }

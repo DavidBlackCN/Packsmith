@@ -80,8 +80,7 @@ export async function runMenu(root, ui) {
     reportError(error.message);
   }
 
-  async function chooseTarget() {
-    const workspace = await loadWorkspace(root);
+  async function chooseTarget(workspace) {
     current = workspace.targets.find(target => target.id === current?.id);
     const preferred = current?.id ?? workspace.defaultTarget;
     if (workspace.targets.length === 1 || preferred) {
@@ -108,20 +107,24 @@ export async function runMenu(root, ui) {
         await commitStaged(root, ui);
       } else if (choice === 4) {
         const { manageTargets } = await import('./menu-targets.mjs');
-        current = await manageTargets(root, current, ui);
+        current = await manageTargets(root, current, ui, () => ensurePakku(root, ui));
       } else {
-        const target = await chooseTarget();
-        if (!target) continue;
+        const workspace = await loadWorkspace(root);
+        current = workspace.targets.find(target => target.id === current?.id);
         const prepareTool = () => ensurePakku(root, ui);
+        if (choice === 2) {
+          const { buildsFromMenu } = await import('./menu-builds.mjs');
+          await buildsFromMenu(root, workspace, current, () => chooseTarget(workspace), ui, prepareTool);
+          continue;
+        }
+        const target = await chooseTarget(workspace);
+        if (!target) continue;
         if (choice === 1) {
           const { reviewFromMenu } = await import('./menu-review.mjs');
           await reviewFromMenu(root, target, ui, prepareTool);
-        } else {
-          const action = await ui.choose(`检查与构建 · ${target.id}`, ['检查当前 Target', '构建当前 Target'], {
-            section: 'CHECK & BUILD', context: target.path, descriptions: ['校验配置、锁文件和覆盖资源', '运行检查，构建并校验整合包'],
-          });
-          if (action === null || !await prepareTool()) continue;
-          await mp(root, [action === 0 ? 'check' : 'build', '--target', target.id]);
+        } else if (choice === 5) {
+          const { menuDependencies } = await import('./menu-dependencies.mjs');
+          await menuDependencies(root, target, ui, prepareTool);
         }
       }
     } catch (error) {

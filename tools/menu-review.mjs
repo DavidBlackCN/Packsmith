@@ -4,6 +4,7 @@ import { approvalFacts, printReview, printSelection } from './lib/command-output
 import { readCurrentReview, readManifest, reviewIntake } from './lib/review.mjs';
 import { field, multiline } from './lib/terminal.mjs';
 import { safePath } from './lib/workspace.mjs';
+import { configPreviewFromMenu } from './menu-configs.mjs';
 
 const current = '.intake/current/';
 const comparisonLabels = {
@@ -84,6 +85,33 @@ export async function reviewFromMenu(root, target, ui, ensurePakku) {
     ui.write('以上为前 ' + shown.length + ' 个候选，完整对照见 ' + field(await safePath(root, current + 'review.json')));
   }
 
+  let action = 0;
+  if (review.items.some(item => item.kind === 'config')) {
+    action = await ui.choose('如何选择本次改动？', ['按功能提案选择', '按文件查看与采纳配置'], {
+      section: 'REVIEW ACTION', context,
+      descriptions: ['选择提案中的功能与依赖。', '对照单个配置的完整差异，按分发位置选择要采纳的文件。'],
+    });
+    if (action === null) return;
+  }
+  const preview = action === 1 ? await configPreviewFromMenu(root, target, review, ui) :
+    await featurePreview(root, target, ui, review, ensurePakku, status, context);
+  if (!preview) return;
+  if (preview.plan.scanId !== review.scanId) throw new Error('选择期间当前采集已更换，请重新审查。');
+  printSelection(target, preview, true, ui.write);
+  if (!preview.plan.changes.length) return;
+  await showDiff(preview.directory, ui.write);
+  if (!await ui.confirm('将这份预览写入正式 Target 并构建？', {
+    section: 'APPLY', facts: approvalFacts(target, preview),
+    warning: '确认后将复核源文件与 Target，写入上述改动并构建。',
+    noLabel: '否，返回', yesLabel: '是，写入并构建',
+  })) return;
+  if (!await ensurePakku()) return;
+  status('progress', '正在复核并应用批准的预览，随后构建 ' + field(target.id) + '…');
+  const applied = await applyPrepared(root, target, preview.id);
+  printSelection(target, applied, false, ui.write, preview.id);
+}
+
+async function featurePreview(root, target, ui, review, ensurePakku, status, context) {
   const { features, reason: proposalReason } = await readProposalFeatures(root, review.scanId, target);
   if (!features) {
     status('warn', field(proposalReason));
@@ -99,18 +127,5 @@ export async function reviewFromMenu(root, target, ui, ensurePakku) {
   const hasDependencies = chosen.some(feature => feature.operations?.some(op => op?.type === 'dependency'));
   if (hasDependencies && !await ensurePakku()) return;
   status('progress', '正在为选中的 ' + chosen.length + ' 项功能生成预览…');
-  const preview = await prepareSelection(root, target, chosen.map(feature => feature.id));
-  if (preview.plan.scanId !== review.scanId) throw new Error('选择期间当前采集已更换，请重新审查。');
-  printSelection(target, preview, true, ui.write);
-  if (!preview.plan.changes.length) return;
-  await showDiff(preview.directory, ui.write);
-  if (!await ui.confirm('将这份预览写入正式 Target 并构建？', {
-    section: 'APPLY', facts: approvalFacts(target, preview),
-    warning: '确认后将复核源文件与 Target，写入上述改动并构建。',
-    noLabel: '否，返回', yesLabel: '是，写入并构建',
-  })) return;
-  if (!await ensurePakku()) return;
-  status('progress', '正在复核并应用批准的预览，随后构建 ' + field(target.id) + '…');
-  const applied = await applyPrepared(root, target, preview.id);
-  printSelection(target, applied, false, ui.write, preview.id);
+  return prepareSelection(root, target, chosen.map(feature => feature.id));
 }

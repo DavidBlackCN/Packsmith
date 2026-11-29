@@ -3,6 +3,7 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { enrichJarFingerprints } from './intake-scan.mjs';
 import { pakku, requireSuccess } from './pakku.mjs';
+import { field } from './terminal.mjs';
 import { readJson, safePath } from './workspace.mjs';
 
 const platforms = ['modrinth', 'curseforge'];
@@ -24,7 +25,7 @@ function projectIndex(lock) {
   return { byId, byPlatform };
 }
 
-function describe(project) {
+export function describeLockedProject(project) {
   if (!project) return null;
   return {
     pakkuId: project.pakku_id, name: Object.values(project.name ?? project.slug ?? {})[0] ?? project.pakku_id,
@@ -51,7 +52,7 @@ function checkRelease(platform, release, item, lock) {
   }
 }
 
-async function planRequests(operations, context, lock, before) {
+async function planRequests(operations, resolveRelease, lock, before) {
   const requests = [], fromIds = new Set(), destinations = new Set();
   for (const op of operations) {
     const { action, platform } = op;
@@ -67,13 +68,8 @@ async function planRequests(operations, context, lock, before) {
       continue;
     }
     if (!platforms.includes(platform)) throw new Error('请选择 Modrinth 或 CurseForge 的精确发布文件');
-    const reviewed = context.review.items.find(i => i.kind === 'mod' && i.path === op.path);
-    const scanned = context.manifest.items.find(i => i.kind === 'mod' && i.path === op.path);
-    if (!reviewed || !scanned || reviewed.sha256 !== scanned.sha256 || reviewed.platforms?.[platform]?.status !== 'exact') {
-      throw new Error('所选实例 JAR 缺少一致的采集和精确发布记录：' + op.path);
-    }
-    const item = await enrichJarFingerprints(context.manifest.source, scanned);
-    const release = reviewed.platforms[platform].release;
+    const { item, releases: knownReleases } = await resolveRelease(op);
+    const release = knownReleases[platform];
     checkRelease(platform, release, item, lock);
     const identity = key(platform, release.projectId);
     if (destinations.has(identity)) throw new Error('同一平台项目被多次选择：' + identity);
@@ -81,28 +77,29 @@ async function planRequests(operations, context, lock, before) {
     const existing = before.byPlatform.get(identity);
     const related = new Set();
     for (const p of platforms) {
-      const match = reviewed.platforms[p];
-      if (match?.status !== 'exact') continue;
-      const known = before.byPlatform.get(key(p, match.release?.projectId));
+      const match = knownReleases[p];
+      if (!match) continue;
+      const known = before.byPlatform.get(key(p, match.projectId));
       if (known) {
-        checkRelease(p, match.release, item, lock);
+        checkRelease(p, match, item, lock);
         related.add(known);
       }
     }
     if ((action === 'add' && related.size) || (action === 'update' && existing !== from) ||
         (action === 'replace' && !related.has(from)) || [...related].some(prior => prior !== from)) {
-      throw new Error('操作与锁内平台项目不对应；不同项目请明确选择移除旧项目和新增新项目：' + op.path);
+      const source = op.path ?? (release.fileName + ' (' + identity + ')');
+      throw new Error('操作与锁内平台项目不对应；已有项目请选更新，不同项目请明确移除旧项目并新增新项目：' + source);
     }
     const releases = { [platform]: release };
     // In a multiplatform pack both precise project:file selectors belong to the same JAR.
     for (const p of platforms) {
       if (p === platform || (lock.target !== 'multiplatform' && lock.target !== p)) continue;
-      const peer = reviewed.platforms[p];
-      if (peer?.status === 'exact') {
-        checkRelease(p, peer.release, item, lock);
-        const prior = before.byPlatform.get(key(p, peer.release.projectId));
-        if (prior && prior !== from) throw new Error('另一平台的项目已被其他锁条目占用：' + p + '/' + peer.release.projectId);
-        releases[p] = peer.release;
+      const peer = knownReleases[p];
+      if (peer) {
+        checkRelease(p, peer, item, lock);
+        const prior = before.byPlatform.get(key(p, peer.projectId));
+        if (prior && prior !== from) throw new Error('另一平台的项目已被其他锁条目占用：' + p + '/' + peer.projectId);
+        releases[p] = peer;
       }
     }
     requests.push({ action, from, platform, releases, item, removeFirst: action === 'replace' && !existing });
@@ -124,12 +121,27 @@ function verifyLockedRelease(project, platform, release, item, lock) {
   }
 }
 
-function linkedProjects(project, index) {
-  const linked = (project.pakku_links ?? []).map(id => index.byId.get(id));
+function* dependencyReferences(project) {
+  for (const id of project.pakku_links ?? []) yield { index: 'byId', id };
   for (const file of project.files ?? []) {
-    for (const id of file.required_dependencies ?? []) linked.push(index.byPlatform.get(key(file.type, id)));
+    for (const id of file.required_dependencies ?? []) yield { index: 'byPlatform', id: key(file.type, id) };
   }
-  return linked;
+}
+
+function projectLabel(project) {
+  const name = Object.values(project.name ?? project.slug ?? {})[0];
+  return name ? field(name) + ' [' + field(project.pakku_id) + ']' : field(project.pakku_id);
+}
+
+function checkRemovedDependencies(before, after) {
+  const conflicts = new Set();
+  for (const dependent of after.byId.values()) {
+    for (const { index, id } of dependencyReferences(dependent)) {
+      const required = before[index].get(id);
+      if (required && !after[index].has(id)) conflicts.add(projectLabel(dependent) + ' 仍依赖 ' + projectLabel(required));
+    }
+  }
+  if (conflicts.size) throw new Error('无法移除依赖：\n' + [...conflicts].join('\n'));
 }
 
 function previousProject(project, before) {
@@ -141,6 +153,7 @@ function previousProject(project, before) {
 }
 
 function summarize(before, after, requests, lock) {
+  checkRemovedDependencies(before, after);
   const originals = new Set(requests.map(r => r.from).filter(Boolean));
   const selected = new Set();
   for (const request of requests) {
@@ -163,7 +176,11 @@ function summarize(before, after, requests, lock) {
         const candidates = dep.projectId ? (parent ? [parent] : []) : [...after.byId.values()];
         if ((dep.projectId && !parent) || (dep.versionId && !candidates.some(candidate =>
           candidate.files?.some(f => f.type === platform && String(f.id) === String(dep.versionId))))) {
-          throw new Error('Pakku 未解析发布方声明的必需依赖：' + key(platform, dep.projectId ?? dep.versionId));
+          const missing = dep.projectId && before.byPlatform.get(key(platform, dep.projectId));
+          const identity = key(platform, dep.projectId ?? dep.versionId);
+          throw new Error('Pakku 未解析发布方声明的必需依赖：' + projectLabel(project) + ' 需要 ' +
+            (missing ? projectLabel(missing) + ' · ' : '') + field(identity) +
+            (dep.projectId && dep.versionId ? ' / ' + field(dep.versionId) : ''));
         }
       }
     }
@@ -182,8 +199,9 @@ function summarize(before, after, requests, lock) {
 
   const closure = new Set(selected);
   for (const project of closure) {
-    for (const dependency of linkedProjects(project, after)) {
-      if (!dependency) throw new Error('Pakku 候选缺少必需依赖或含失效关联：' + project.pakku_id);
+    for (const { index, id } of dependencyReferences(project)) {
+      const dependency = after[index].get(id);
+      if (!dependency) throw new Error('Pakku 候选缺少必需依赖或含失效关联：' + projectLabel(project) + ' 需要 ' + field(id));
       closure.add(dependency);
     }
   }
@@ -194,13 +212,10 @@ function summarize(before, after, requests, lock) {
   }
   const seen = new Set(), changes = [];
   function record(kind, direct, old, current) {
-    const a = describe(old), b = describe(current);
+    const a = describeLockedProject(old), b = describeLockedProject(current);
     changes.push({ kind, direct, name: (b ?? a).name, before: a, after: b });
   }
   for (const project of after.byId.values()) {
-    for (const id of project.pakku_links ?? []) {
-      if (before.byId.has(id) && !after.byId.has(id)) throw new Error('锁中仍有项目关联已移除的 pakku_id：' + id);
-    }
     const old = previousProject(project, before);
     if (old) {
       if (seen.has(old)) throw new Error('Pakku 将一个原锁项目拆成了多项');
@@ -226,19 +241,10 @@ function summarize(before, after, requests, lock) {
     if (!requests.some(r => r.removeFirst && r.from === old)) throw new Error('Pakku 意外移除了原锁项目：' + old.pakku_id);
     record('remove', true, old, null);
   }
-  // A removed project can still be required by an otherwise unchanged installed mod.
-  for (const project of after.byId.values()) {
-    for (const file of project.files ?? []) {
-      for (const id of file.required_dependencies ?? []) {
-        const identity = key(file.type, id);
-        if (before.byPlatform.has(identity) && !after.byPlatform.has(identity)) throw new Error('仍有项目需要已移除依赖：' + identity);
-      }
-    }
-  }
   return { changes };
 }
 
-export async function prepareDependencies(root, stagedTargetDir, operations, context) {
+export async function runDependencyOperations(root, stagedTargetDir, operations, resolveRelease, options) {
   if (!operations.length) return { changes: [] };
   const dir = await fs.realpath(stagedTargetDir);
   const packs = await safePath(await fs.realpath(root), 'packs');
@@ -249,9 +255,16 @@ export async function prepareDependencies(root, stagedTargetDir, operations, con
   const lockPath = await safePath(dir, 'pakku-lock.json');
   const original = await readJson(lockPath);
   const before = projectIndex(original);
-  const requests = await planRequests(operations, context, original, before);
+  const requests = await planRequests(operations, resolveRelease, original, before);
+  // On a removal-only batch Pakku has no new release to resolve. Check the
+  // original graph before rm has a chance to tidy references in its copy.
+  // A combined update may legitimately drop an old requirement in its new file.
+  if (requests.every(request => request.action === 'remove')) {
+    const removed = new Set(requests.map(request => request.from));
+    checkRemovedDependencies(before, projectIndex({ projects: [...before.byId.values()].filter(project => !removed.has(project)) }));
+  }
   const run = async args => requireSuccess(await pakku(root, dir, ['--yes', ...args], {
-    capture: true, execute: context.execute, java: context.java,
+    capture: true, execute: options.execute, java: options.java,
   }));
   for (const { from, removeFirst } of requests) {
     if (!removeFirst) continue;
@@ -272,4 +285,18 @@ export async function prepareDependencies(root, stagedTargetDir, operations, con
   const { projects: newProjects, ...newHeader } = current;
   if (!isDeepStrictEqual(oldHeader, newHeader)) throw new Error('Pakku 改动了锁文件中的 Target 或版本信息');
   return summarize(before, projectIndex(current), requests, current);
+}
+
+export function prepareDependencies(root, stagedTargetDir, operations, context) {
+  return runDependencyOperations(root, stagedTargetDir, operations, async op => {
+    const reviewed = context.review.items.find(i => i.kind === 'mod' && i.path === op.path);
+    const scanned = context.manifest.items.find(i => i.kind === 'mod' && i.path === op.path);
+    if (!reviewed || !scanned || reviewed.sha256 !== scanned.sha256 || reviewed.platforms?.[op.platform]?.status !== 'exact') {
+      throw new Error('所选实例 JAR 缺少一致的采集和精确发布记录：' + op.path);
+    }
+    const item = await enrichJarFingerprints(context.manifest.source, scanned);
+    const releases = Object.fromEntries(Object.entries(reviewed.platforms)
+      .filter(([, match]) => match?.status === 'exact').map(([key, match]) => [key, match.release]));
+    return { item, releases };
+  }, context);
 }

@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { inspectTarget, validateMetadata } from './check.mjs';
 import { portablePath } from './content-policy.mjs';
+import { sha256 } from './pakku.mjs';
 import { artifactsForPlatform } from './target-init.mjs';
 import { loadWorkspace, safePath, validateWorkspace } from './workspace.mjs';
 
@@ -112,12 +113,12 @@ async function requireNewDirectory(root, relative) {
   throw new Error('路径已存在，请登记已有工程或选择其他目录: ' + relative);
 }
 
-async function rollBack(staging, destination, installed) {
+async function rollBack(destination, installed, directories, hashes) {
   const conflicts = [];
   for (const name of installed) {
     try {
       const file = await safePath(destination, name);
-      if (!(await fs.lstat(file)).isFile() || !(await fs.readFile(path.join(staging, name))).equals(await fs.readFile(file))) {
+      if (!(await fs.lstat(file)).isFile() || sha256(await fs.readFile(file)) !== hashes[name]) {
         throw new Error('已被其他操作修改');
       }
       await fs.unlink(file);
@@ -125,11 +126,15 @@ async function rollBack(staging, destination, installed) {
       if (error.code !== 'ENOENT') conflicts.push(name + ' (' + error.message + ')');
     }
   }
+  for (const dir of directories.reverse()) {
+    try { await fs.rmdir(await safePath(destination, dir)); }
+    catch (error) { if (error.code !== 'ENOENT') conflicts.push(dir + ' (' + error.code + ')'); }
+  }
   if (conflicts.length) throw new Error('有其他改动，已保留: ' + conflicts.join('、'));
   await fs.rmdir(destination);
 }
 
-export function createTarget(root, target, initialize) {
+export function createTarget(root, target, initialize, { withOverrides = false } = {}) {
   return changeWorkspace(root, async (workspace, save, lock, unchanged) => {
     const next = withTarget(workspace, target);
     portablePath(target.path);
@@ -139,22 +144,34 @@ export function createTarget(root, target, initialize) {
     await initialize(staging);
     const info = await inspectTarget(root, { ...target, path: path.relative(root, staging).split(path.sep).join('/') });
     checkArtifacts(target, info.lock.target);
-    if ((await fs.readdir(staging)).length !== metadata.length) throw new Error('空工程只应生成 pakku.json 和 pakku-lock.json');
+    if (!withOverrides && (await fs.readdir(staging)).length !== metadata.length) throw new Error('空工程只应生成 pakku.json 和 pakku-lock.json');
+    const files = withOverrides ? [...metadata, ...info.mapping.map(item => item.source)] : metadata;
+    if (files.length !== info.source.length) throw new Error('工程包含未声明的源文件');
     await unchanged();
     await requireNewDirectory(root, target.path);
     const destination = await safePath(root, target.path);
     await fs.mkdir(path.dirname(destination), { recursive: true });
-    // Reserve the real directory before publishing either Pakku file.
+    // Reserve the real directory and copy only the inspected source files.
     await fs.mkdir(destination);
-    const installed = [];
+    const installed = [], directories = new Set();
     try {
-      for (const name of metadata) {
-        await fs.copyFile(path.join(staging, name), await safePath(destination, name), fs.constants.COPYFILE_EXCL);
+      for (const name of files) {
+        let parent = '';
+        for (const part of name.split('/').slice(0, -1)) {
+          parent = parent ? parent + '/' + part : part;
+          if (!directories.has(parent)) {
+            await fs.mkdir(await safePath(destination, parent));
+            directories.add(parent);
+          }
+        }
+        const to = await safePath(destination, name);
+        await fs.copyFile(await safePath(staging, name), to, fs.constants.COPYFILE_EXCL);
         installed.push(name);
+        if (sha256(await fs.readFile(to)) !== info.hashes[name]) throw new Error('复制期间文件发生变化: ' + name);
       }
       return await save(next);
     } catch (error) {
-      try { await rollBack(staging, destination, installed); }
+      try { await rollBack(destination, installed, [...directories], info.hashes); }
       catch (rollbackError) {
         throw new Error('Target 登记失败，请核对 ' + target.path + ': ' + rollbackError.message, { cause: error });
       }

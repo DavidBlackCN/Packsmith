@@ -96,36 +96,7 @@ function describeRelease(endpoint) {
 
 const fileAction = change => change.before === null ? '新增' : change.after === null ? '移除' : '修改';
 
-export function approvalFacts(target, preview) {
-  const { changes, dependencies, features } = preview.plan;
-  const files = countBy(changes, fileAction);
-  const deps = dependencies.changes;
-  const direct = deps.filter(change => change.direct).length;
-  return [
-    ['Target', field(target.id)],
-    ['写入目录', field(target.path)],
-    ['预览编号', field(preview.id)],
-    ['所选功能', features.length + ' 项'],
-    ['文件变更', ['新增', '修改', '移除'].map(action => action + ' ' + (files.get(action) ?? 0)).join(' · ')],
-    ['依赖变更', '直接 ' + direct + ' · 连带 ' + (deps.length - direct)],
-  ];
-}
-
-export function printSelection(target, result, preparing, write = console.log, preparedId = result.id) {
-  const style = heading(preparing ? 'PREVIEW' : 'APPLY', write, target);
-  const { features, changes, dependencies } = result.plan;
-  write('所选功能：' + features.length);
-  for (const feature of features) write('  ' + field(feature.title) + ' [' + field(feature.id) + ']');
-  if (preparedId) write('预览编号：' + field(preparedId));
-  const fileSides = new Map(features.flatMap(feature => feature.operations)
-    .filter(op => op.type === 'file').map(op => [op.destination, sides[op.side]]));
-  write('文件变更：' + changes.length);
-  for (const change of changes) {
-    const action = fileAction(change);
-    const side = fileSides.get(change.path) ?? '工程元数据';
-    write('  ' + action + '  ' + side + '  ' + field(target.path + '/' + change.path));
-  }
-  const deps = dependencies.changes;
+export function printDependencyChanges(deps, write = console.log) {
   write('依赖变更：' + deps.length);
   if (deps.length) {
     const counts = countBy(deps, change => change.kind);
@@ -136,11 +107,45 @@ export function printSelection(target, result, preparing, write = console.log, p
     write('    原文件：' + describeRelease(change.before));
     write('    新文件：' + describeRelease(change.after));
   }
+}
+
+export function approvalFacts(target, preview) {
+  const { changes, dependencies, features } = preview.plan;
+  const files = countBy(changes, fileAction);
+  const deps = dependencies.changes;
+  const direct = deps.filter(change => change.direct).length;
+  return [
+    ['Target', field(target.id)],
+    ['写入目录', field(target.path)],
+    ['预览编号', field(preview.id)],
+    [preview.plan.selection === 'configs' ? '所选配置位置' : '所选功能', features.length + ' 项'],
+    ['文件变更', ['新增', '修改', '移除'].map(action => action + ' ' + (files.get(action) ?? 0)).join(' · ')],
+    ['依赖变更', '直接 ' + direct + ' · 连带 ' + (deps.length - direct)],
+  ];
+}
+
+export function printSelection(target, result, preparing, write = console.log, preparedId = result.id) {
+  const style = heading(preparing ? 'PREVIEW' : 'APPLY', write, target);
+  const { features, changes, dependencies } = result.plan;
+  const configs = result.plan.selection === 'configs';
+  const selection = configs ? '所选配置' : '所选功能';
+  write((configs ? '所选配置位置：' : '所选功能：') + features.length);
+  for (const feature of features) write('  ' + field(feature.title) + (configs ? '' : ' [' + field(feature.id) + ']'));
+  if (preparedId) write('预览编号：' + field(preparedId));
+  const fileSides = new Map(features.flatMap(feature => feature.operations.filter(op => op.type === 'file')
+    .map(op => [op.destination, configs ? feature.sides.map(side => sides[side]).join('、') : sides[op.side]])));
+  write('文件变更：' + changes.length);
+  for (const change of changes) {
+    const action = fileAction(change);
+    const side = fileSides.get(change.path) ?? '工程元数据';
+    write('  ' + action + '  ' + side + '  ' + field(target.path + '/' + change.path));
+  }
+  printDependencyChanges(dependencies.changes, write);
   if (preparing) {
     write('差异：' + field(path.join(result.directory, 'changes.diff')));
-    write(style.ok(changes.length ? '预览已生成。请核对差异再写入。' : '所选功能已与 Target 一致。'));
+    write(style.ok(changes.length ? '预览已生成。请核对差异再写入。' : selection + '已与 Target 一致。'));
   } else if (!changes.length) {
-    write(style.ok('已复核，所选功能已与 Target 一致，无需写入和构建。'));
+    write(style.ok('已复核，' + selection + '已与 Target 一致，无需写入和构建。'));
   } else {
     write(style.ok(result.alreadyApplied ? 'Target 已含批准的改动，本次重新检查与构建通过。' : '已写入，检查与构建通过。'));
     write('产物：' + field(result.out));

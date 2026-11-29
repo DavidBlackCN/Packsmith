@@ -22,17 +22,19 @@ function modrinthResult(versions, item) {
       (item.sha1 !== undefined && item.sha1.toLowerCase() !== sha1)) {
     return unverified('发布文件的长度、SHA-1 或文件名与采集证据无法对应');
   }
+  return { status: 'exact', release: modrinthRelease(version, file) };
+}
+
+export function modrinthRelease(version, file) {
+  const sha1 = file.hashes.sha1?.toLowerCase();
   return {
-    status: 'exact',
-    release: {
-      projectId: version.project_id, versionId: version.id, version: version.version_number,
-      fileName: file.filename, size: file.size, hashes: { sha512: hash, ...(sha1 ? { sha1 } : {}) },
-      gameVersions: strings(version.game_versions), loaders: strings(version.loaders),
-      dependencies: version.dependencies?.map(dep => ({
-        type: dep.dependency_type, ...(dep.project_id ? { projectId: dep.project_id } : {}),
-        ...(dep.version_id ? { versionId: dep.version_id } : {}), ...(dep.file_name ? { fileName: dep.file_name } : {}),
-      })),
-    },
+    projectId: version.project_id, versionId: version.id, version: version.version_number,
+    fileName: file.filename, size: file.size, hashes: { sha512: file.hashes.sha512.toLowerCase(), ...(sha1 ? { sha1 } : {}) },
+    gameVersions: strings(version.game_versions), loaders: strings(version.loaders),
+    dependencies: version.dependencies?.map(dep => ({
+      type: dep.dependency_type, ...(dep.project_id ? { projectId: dep.project_id } : {}),
+      ...(dep.version_id ? { versionId: dep.version_id } : {}), ...(dep.file_name ? { fileName: dep.file_name } : {}),
+    })),
   };
 }
 
@@ -64,18 +66,19 @@ function curseforgeResult(data, item) {
   });
   if (confirmed.length !== 1) return unverified('指纹命中，但无法用原始 SHA-1 和长度确认唯一发布文件');
   const [file] = confirmed;
+  return { status: 'exact', release: curseforgeRelease(file) };
+}
+
+export function curseforgeRelease(file) {
   const tags = strings(file.gameVersions);
   return {
-    status: 'exact',
-    release: {
-      projectId: String(file.modId), fileId: String(file.id), displayName: file.displayName, fileName: file.fileName,
-      size: file.fileLength, hashes: { sha1: item.sha1.toLowerCase() }, fingerprint,
-      gameVersionTags: tags, gameVersions: tags?.filter(tag => mcVersion.test(tag)),
-      loaders: tags?.map(tag => tag.toLowerCase()).filter(tag => cfLoaders.has(tag)),
-      dependencies: file.dependencies?.map(dep => ({
-        projectId: String(dep.modId), type: cfRelations[dep.relationType] ?? 'unknown', relationType: dep.relationType,
-      })),
-    },
+    projectId: String(file.modId), fileId: String(file.id), displayName: file.displayName, fileName: file.fileName,
+    size: file.fileLength, hashes: { sha1: file.hashes.find(hash => hash.algo === 1).value.toLowerCase() }, fingerprint: file.fileFingerprint,
+    gameVersionTags: tags, gameVersions: tags?.filter(tag => mcVersion.test(tag)),
+    loaders: tags?.map(tag => tag.toLowerCase()).filter(tag => cfLoaders.has(tag)),
+    dependencies: file.dependencies?.map(dep => ({
+      projectId: String(dep.modId), type: cfRelations[dep.relationType] ?? 'unknown', relationType: dep.relationType,
+    })),
   };
 }
 

@@ -153,7 +153,8 @@ test('显式移除只处理指定项目，已安装项目仍需此库时拒绝�
   const dependent = old();
   dependent.files[0].required_dependencies.push('L');
   const b = await fixture(t, [dependent, library()]);
-  await assert.rejects(b.run([remove('lib')], lock => { lock.projects.pop(); }), /仍有项目需要已移除依赖/);
+  await assert.rejects(b.run([remove('lib')]), /P2 \[old\] 仍依赖 L \[lib\]/);
+  assert.deepEqual(b.calls, []);
   const c = await fixture(t, [old(), library()]);
   await assert.rejects(c.run([remove('old')], () => {}), /未移除指定项目/);
 });
@@ -166,6 +167,28 @@ test('同批显式移除旧项目和新增无关项目时，预览列出两项�
   });
   assert.deepEqual(f.calls, [['rm', '--no-deps', '--', 'L'], ['add', 'prj', '--mr', 'P2:V2']]);
   assert.deepEqual(report.changes.map(c => [c.kind, c.name, c.direct]), [['add', 'P2', true], ['remove', 'L', true]]);
+});
+
+test('同批更新与移除按新版本的依赖关系判断，输出仍在引用的双方', async t => {
+  const update = { ...add, action: 'update', from: 'old' };
+  for (const reference of ['none', 'pakku_links', 'required_dependencies']) {
+    const original = old();
+    original.files[0].required_dependencies.push('L');
+    const f = await fixture(t, [original, library()]);
+    const attempt = f.run([update, remove('lib')], (lock, args) => {
+      if (args[0] === 'rm') { lock.projects.pop(); return; }
+      const replacement = selected();
+      if (reference === 'pakku_links') replacement.pakku_links = ['lib'];
+      if (reference === 'required_dependencies') replacement.files[0].required_dependencies.push('L');
+      lock.projects = [replacement];
+    });
+    if (reference === 'none') {
+      assert.deepEqual((await attempt).changes.map(c => c.kind), ['update', 'remove']);
+    } else {
+      await assert.rejects(attempt, /P2 \[new\] 仍依赖 L \[lib\]/);
+    }
+    assert.deepEqual(f.calls, [['rm', '--no-deps', '--', 'L'], ['add', 'prj', '--mr', 'P2:V2']]);
+  }
 });
 
 test('在调用 Pakku 之前拒绝未核验的发布、冲突的来源、重复选择和不兼容 Target', async t => {

@@ -6,6 +6,11 @@ import { sha256 } from './pakku.mjs';
 import { readReviewEvidence } from './review.mjs';
 import { safePath } from './workspace.mjs';
 
+export function isConfigTextPath(name) {
+  return /^(?:config|defaultconfigs)\//.test(name) &&
+    (textExtension.test(name) || /\.(?:cfg|conf|ini|xml|hocon)$/i.test(name));
+}
+
 function validateTextCandidate(item, world) {
   const name = portablePath(item.path);
   const worldPrefix = 'saves/' + world + '/';
@@ -14,10 +19,10 @@ function validateTextCandidate(item, world) {
   } else {
     managedPath(name);
   }
-  const config = item.kind === 'config' && /^(?:config|defaultconfigs)\//.test(name);
+  const config = item.kind === 'config' && isConfigTextPath(name);
   const otherText = /^(?:kubejs|scripts|datapacks|resourcepacks|shaderpacks)\//.test(name) ||
     (world && item.kind === 'datapack' && name.startsWith(worldPrefix + 'datapacks/'));
-  if ((!config && !otherText) || !(textExtension.test(name) || (config && /\.(?:cfg|conf|ini|xml|hocon)$/i.test(name)))) {
+  if (!config && !(otherText && textExtension.test(name))) {
     throw new Error('该候选不是可审阅的文本文件：' + name);
   }
   if (!Number.isSafeInteger(item.size) || item.size < 0 || item.size > maxTextSize) {
@@ -49,10 +54,10 @@ async function checkedText(base, relative, expected, remedy, expectedSize) {
 
 const sideDirectories = { common: 'overrides', client: 'client-overrides', server: 'server-overrides' };
 
-export async function readReviewText(root, target, relative) {
+export async function readReviewText(root, target, relative, evidence) {
   portablePath(relative);
   const current = await safePath(root, '.intake/current');
-  const { manifest, review } = await readReviewEvidence(root, target);
+  const { manifest, review } = evidence ?? await readReviewEvidence(root, target);
   const item = manifest.items.find(entry => entry.path === relative);
   const reviewed = review.items.find(entry => entry.path === relative);
   if (!item || !reviewed) throw new Error('此路径不在当前采集与审查清单中：' + relative);

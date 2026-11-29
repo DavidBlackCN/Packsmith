@@ -17,7 +17,7 @@ test('多 Target 菜单记住当前选择，取消切换后仍使用原目标', 
 
   const prompts = [];
   const homeTargets = [];
-  const actions = ['检查与构建', 'neo', null, '管理 Target', '切换当前 Target', null,
+  const actions = ['检查与构建', '查看最近构建产物', 'neo', '管理 Target', '切换当前 Target', null,
     '检查与构建', null, '管理 Target', '切换当前 Target', 'fabric', null];
   await runMenu(root, {
     choose(title, labels, { home } = {}) {
@@ -33,10 +33,11 @@ test('多 Target 菜单记住当前选择，取消切换后仍使用原目标', 
       assert.notEqual(index, -1, action);
       return index;
     },
+    status(kind, message) { assert.equal(kind, 'info'); assert.match(message, /neo.*还没有/); },
     write: message => assert.fail(message),
   });
   assert.deepEqual(actions, []);
-  assert.deepEqual(prompts.filter(title => title.startsWith('检查与构建')), ['检查与构建 · neo', '检查与构建 · neo']);
+  assert.deepEqual(prompts.filter(title => title.startsWith('检查与构建')), ['检查与构建', '检查与构建 · neo']);
   assert.equal(homeTargets[0], '待选择');
   assert.equal(homeTargets.at(-1), 'fabric');
 });
@@ -75,6 +76,7 @@ test('离线审查只预览勾选项，拒绝应用保留原文件，也不会�
     write: line => output.push(line),
     status: (kind, message) => { states.push(kind); output.push(message); },
     choose(_, labels, { section, context }) {
+      if (section === 'REVIEW ACTION') return labels.indexOf('按功能提案选择');
       assert.equal(section, 'REVIEW MODE');
       assert.ok(context.includes(target.id) && context.includes(scanId));
       return labels.findIndex(label => label.startsWith('离线审查'));
