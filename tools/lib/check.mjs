@@ -10,7 +10,7 @@ const overrides = [
   { side: 'server', rule: 'server_overrides', folder: 'server-overrides' },
 ];
 
-function validateMetadata(config, lock) {
+export function validateMetadata(config, lock) {
   if (typeof config?.name !== 'string' || !config.name.trim() ||
       typeof config.version !== 'string' || !config.version.trim()) {
     throw new Error('Pakku name/version 必须非空');

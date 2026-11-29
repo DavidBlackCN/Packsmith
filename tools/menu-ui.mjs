@@ -65,7 +65,7 @@ export function createMenuUi({ input = process.stdin, output = process.stdout, s
     try {
       const answer = reader.question(prompt, { signal: AbortSignal.any([signal, back.signal]) });
       if (redraw) cursorRows = reader.getCursorPos().rows;
-      return (await answer).trim();
+      return await answer;
     } catch (error) {
       if (signal.aborted) throw new MenuCancelled();
       if (back.signal.aborted) return null;
@@ -98,20 +98,21 @@ export function createMenuUi({ input = process.stdin, output = process.stdout, s
     return question(prompt(), onKey, prompt);
   }
 
-  async function ask(title, { section = 'INPUT', context = '' } = {}) {
+  async function ask(title, { section = 'INPUT', context = '', preserveWhitespace = false } = {}) {
     const frame = () => renderInput({ title, section, context, ...screen() });
-    return (await readFrame(frame)) ?? '';
+    const answer = (await readFrame(frame)) ?? '';
+    return preserveWhitespace ? answer : answer.trim();
   }
 
   async function select(title, labels, { multiple = false, backLabel = '返回', descriptions = [],
-    home, section = 'SELECT', context = '', confirm } = {}) {
+    home, section = 'SELECT', context = '', confirm, initiallyChecked = [] } = {}) {
     const options = labels.map((text, index) => {
       const description = descriptions[index];
       return { index, text, detail: description?.detail ?? (typeof description === 'string' ? description : ''),
         meta: description?.meta ?? [] };
     });
     let view = options, cursor = 0, filter = '';
-    const checked = new Set();
+    const checked = new Set(initiallyChecked);
     function render() {
       const layout = { options: view, active: cursor, filter, ...screen() };
       if (home) return renderHome({ ...home, ...layout });
@@ -143,8 +144,8 @@ export function createMenuUi({ input = process.stdin, output = process.stdout, s
       reader.prompt(true);
     }
     while (true) {
-      const answer = await readFrame(render, navigate);
-      if (answer === null || answer === '0') return null;
+      const answer = (await readFrame(render, navigate))?.trim();
+      if (answer === undefined || answer === '0') return null;
       if (confirm) {
         if (!answer) return cursor;
         return ['2', 'y', 'yes', '是', '确认'].includes(answer.toLowerCase()) ? 1 : 0;

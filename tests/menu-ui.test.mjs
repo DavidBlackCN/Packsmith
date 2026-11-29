@@ -78,6 +78,17 @@ test('TERM=dumb 在真实终端使用纯文本编号菜单', async t => {
   assert.doesNotMatch(transcript(), /\x1b|↑/);
 });
 
+test('版本自由输入保留原文，回车采用可修改的默认产物', async t => {
+  const { ui, input, transcript } = terminal(t, true, { TERM: 'dumb' });
+  const value = ui.ask('Loader 版本', { preserveWhitespace: true });
+  input.write('  Alpha+BUILD  \n');
+  assert.equal(await value, '  Alpha+BUILD  ');
+  const selection = ui.chooseMany('构建产物', ['MRPACK', 'CurseForge', '服务器'], { initiallyChecked: [0, 2] });
+  assert.match(transcript(), /已选 2 项/);
+  input.write('\n');
+  assert.deepEqual(await selection, [0, 2]);
+});
+
 test('全选和反选只影响筛选结果，搜索词中的 a、i 和空格仍是普通文字', async t => {
   const { ui, input, transcript } = terminal(t, true);
   const selected = ui.chooseMany('选择功能', ['通用配方', '矿物', '矿石'], {

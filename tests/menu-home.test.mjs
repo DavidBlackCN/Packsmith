@@ -8,7 +8,7 @@ const options = [
   ['审查与应用', '对照候选，预览并批准选中的改动'],
   ['检查与构建', '校验 Target 并导出整合包'],
   ['提交已暂存的改动', '使用 czg 提交 Git 暂存区的改动'],
-  ['切换 Target', '选择本次审查或构建的整合包'],
+  ['管理 Target', '切换、新建、登记或移除 Target'],
 ].map(([text, detail], index) => ({ index, text, detail }));
 const frame = (overrides = {}) => renderHome({ version: '3.0.0-dev.0', workspace: '我的工作区',
   target: 'fabric-main', options, active: 0, columns: 92, rows: 24, color: false, ascii: false, ...overrides });
@@ -23,14 +23,13 @@ test('宽屏按工作流、Git、Target 分组，选中动作与详情并列', (
   assert.match(home, /WORKFLOW[\s\S]+REPOSITORY[\s\S]+CONTEXT/);
   assert.match(home, /▌ \[2\] +≡ +审查与应用/);
   assert.doesNotMatch(home, /\x1b|[\r\n]$/);
-  assert.doesNotMatch(frame({ options: options.slice(0, 4) }), /CONTEXT|切换 Target/);
 });
 
 test('过滤后保留原编号、分组和动作，不从光标位置猜测动作身份', () => {
   const filtered = frame({ options: options.slice(3), active: 1, filter: 'target' });
   assert.match(filtered, /筛选 +\/target/);
-  assert.match(filtered, /Switch Target/);
-  assert.match(filtered, /▌ \[5\] +↔ +切换 Target/);
+  assert.match(filtered, /Manage Targets/);
+  assert.match(filtered, /▌ \[5\] +↔ +管理 Target/);
   assert.doesNotMatch(filtered, /WORKFLOW|从实例采集/);
   const empty = frame({ options: [], filter: 'xyz' });
   assert.match(empty, /没有匹配项/);

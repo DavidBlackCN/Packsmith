@@ -6,6 +6,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { unzipSync } from 'fflate';
+import { initializeTarget } from '../tools/lib/target-init.mjs';
+import { createTarget } from '../tools/lib/target-management.mjs';
 import { verifyApprovedFeature } from './verify-apply.mjs';
 
 const repo = path.resolve(import.meta.dirname, '..');
@@ -19,7 +21,7 @@ const resources = [
   ['config/fixture-server.json', 'server-overrides', 'server']
 ];
 
-async function createTarget(loader, version) {
+async function createFixture(loader, version) {
   const id = `${loader}-fixture`;
   const target = { id, path: `packs/${id}`, artifacts: ['modrinth', 'serverpack'] };
   const dir = path.join(root, target.path);
@@ -103,7 +105,7 @@ try {
   cli('bootstrap');
 
   const workspaceFile = path.join(root, 'workspace.json');
-  const primary = await createTarget('fabric', '0.16.14');
+  const primary = await createFixture('fabric', '0.16.14');
   await writeJson(workspaceFile, { targets: [primary] });
   assert.ok(cli('targets').includes(primary.id));
   const packs = path.join(root, 'packs');
@@ -116,7 +118,7 @@ try {
 
   // Keep the first build apart so it cannot satisfy checks on the next one.
   await fs.rename(path.join(root, 'dist'), path.join(root, 'single-target-dist'));
-  const other = await createTarget('neoforge', '21.1.172');
+  const other = await createFixture('neoforge', '21.1.172');
   await writeJson(workspaceFile, { targets: [primary, other] });
   const listing = cli('targets');
   assert.ok(listing.includes(primary.id) && listing.includes(other.id));
@@ -129,6 +131,19 @@ try {
   await verifyArtifacts(other, 'neoforge', '21.1.172');
   assert.deepEqual(await snapshot(packs), multiBefore, '双 Target 检查或构建改动了源文件');
   console.log('双 Target 的显式选择、Loader、覆盖文件侧别和产物隔离验证通过。');
+
+  const fresh = { id: 'fabric-1.20.1', path: 'packs/fabric-1.20.1', artifacts: ['modrinth', 'serverpack'] };
+  await createTarget(root, fresh, dir => initializeTarget(dir, {
+    name: fresh.id, version: '0.1.0', mc: '1.20.1', loader: 'fabric', loaderVersion: '0.16.14', platform: 'modrinth',
+  }));
+  assert.ok(cli('targets').includes(fresh.id));
+  cli('build', '--target', fresh.id);
+  const output = path.join(root, 'dist', fresh.id);
+  const [build] = await fs.readdir(output);
+  const report = await readJson(path.join(output, build, 'build-report.json'));
+  assert.deepEqual(report.dependencies, { minecraft: '1.20.1', 'fabric-loader': '0.16.14' });
+  assert.deepEqual(report.artifacts.map(file => file.kind), fresh.artifacts);
+  console.log('新建的空 Target 已登记，首次构建的 MRPACK 和服务端 ZIP 验证通过。');
   await verifyApprovedFeature(root, primary, other);
 } finally {
   assert.equal(path.dirname(root), temp);

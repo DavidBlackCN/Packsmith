@@ -53,8 +53,7 @@ export function isTargetId(value) {
   return typeof value === 'string' && /^[a-z0-9][a-z0-9.-]*$/.test(value) && value.trim() === value;
 }
 
-export async function loadWorkspace(root) {
-  const workspace = await readJson(await safePath(root, 'workspace.json'));
+export function validateWorkspace(workspace) {
   if (!workspace || Object.keys(workspace).some(key => !['targets', 'defaultTarget'].includes(key)) ||
       !Array.isArray(workspace.targets) || !workspace.targets.length) {
     throw new Error('workspace.json 需要非空的 targets 数组，可选 defaultTarget');
@@ -74,8 +73,6 @@ export async function loadWorkspace(root) {
       throw new Error(`Target 路径重复、嵌套或不属于 packs/: ${relative}`);
     }
     paths.push(key);
-    const directory = await safePath(root, relative);
-    if (!(await fs.stat(directory)).isDirectory()) throw new Error(`Target 不是目录: ${relative}`);
     if (!Array.isArray(target.artifacts) || !target.artifacts.length ||
         new Set(target.artifacts).size !== target.artifacts.length ||
         target.artifacts.some(kind => !['modrinth', 'curseforge', 'serverpack'].includes(kind))) {
@@ -84,6 +81,15 @@ export async function loadWorkspace(root) {
   }
   if (workspace.defaultTarget !== undefined && !ids.has(workspace.defaultTarget)) {
     throw new Error(`默认 Target 不存在: ${workspace.defaultTarget}`);
+  }
+  return workspace;
+}
+
+export async function loadWorkspace(root) {
+  const workspace = validateWorkspace(await readJson(await safePath(root, 'workspace.json')));
+  for (const target of workspace.targets) {
+    const directory = await safePath(root, target.path);
+    if (!(await fs.stat(directory)).isDirectory()) throw new Error(`Target 不是目录: ${target.path}`);
   }
   return workspace;
 }

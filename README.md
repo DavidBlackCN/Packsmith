@@ -30,6 +30,7 @@ pnpm build
 - 选**审查与应用**，在线查询 Mod 来源，或离线对照。有提案时，勾选要保留的功能，核对目标、实际文件差异和连带依赖，再决定是否写入并构建。首次审查后可以请 AI 助手整理提案，也可以[手写提案](#把选中的功能写入-target)。
 - **检查与构建**可以只检查包源，也可以直接构建。首次需要 Pakku 时菜单会提示安装，构建完成后列出产物位置。
 - 先在 Git 或编辑器中暂存文件，再选**提交已暂存的改动**打开[提交助手](#可选的提交助手)。
+- **管理 Target** 可以新建一个指定 Minecraft 版本和 Loader 的工程、登记已有工程，也可以切换当前 Target。只有一个 Target 时也能打开。[维护多个 Target](#维护多个-target)
 
 采集与 Target 无关。审查和构建会自动使用唯一或默认的 Target。有多个且未设默认时，菜单会让你选择，本次会话内可以切换。各项操作也可以使用下面的独立命令。
 
@@ -137,17 +138,17 @@ pnpm apply --prepared "刚才输出的完整预览编号" --target fabric-1.21.1
 
 ## 维护多个 Target
 
-例如，要同时维护标准版和精简版，可以把示例工程 `packs/fabric-1.21.1/` 复制到 `packs/fabric-lite/`，修改精简版 `pakku.json` 的包名，再在 `workspace.json` 的 `targets` 中加入下面这一项。若第二个 Target 使用不同的 Minecraft 版本或 Loader，把对应版本已经初始化好的 Pakku 工程放到新目录，连同它自己的锁文件一起提交。[Pakku 工程初始化](https://juraj-hrivnak.github.io/Pakku/setting-up-a-modpack.html)
+在 `pnpm menu` 的第 5 项**管理 Target** 里选择**从零新建 Target**。例如，同时维护 Fabric 1.20.1 时，工程 ID 可以填 `fabric-1.20.1`，Minecraft 版本填 `1.20.1`，选择 Fabric，再填写你要用的 Loader 版本。选择分发格式并确认后，菜单会生成 `packs/fabric-1.20.1/pakku.json` 和 `pakku-lock.json`，更新 `workspace.json`，并切换到新工程。
 
-```json
-{ "id": "fabric-lite", "path": "packs/fabric-lite", "artifacts": ["modrinth", "serverpack"] }
-```
+创建可以离线完成。Minecraft 和 Loader 的版本号按输入原文保存，由你决定这组版本是否适用。新工程以 ID 为包名，整合包自身的起始版本为 `0.1.0`，可直接构建空包。以后要加入公共配置，可把文件放进 `.pakku/overrides/config/`。
 
-`artifacts` 列出这个 Target 想分发的格式，可选 `modrinth`、`curseforge` 和 `serverpack`，对应格式需要该 Pakku 工程能导出。登记后从仓库根目录运行：
+如果 `packs/` 下已经有自己的 Pakku 工程，选择**登记已有工程**即可复用已有文件。**从工作区移除 Target** 会保留工程目录，之后可以重新登记。团队成员要使用新 Target 时，把工程文件和 `workspace.json` 一起提交。
+
+`workspace.json` 中的 `artifacts` 记录选择的产物。可用格式有 Modrinth 整合包（`modrinth`）、CurseForge 整合包（`curseforge`）和服务端 ZIP（`serverpack`）。登记后可在菜单中检查和构建，也可以在仓库根目录运行以下命令。
 
 ```sh
 pnpm targets
-pnpm build --target fabric-lite
+pnpm build --target fabric-1.20.1
 ```
 
 只有一个 Target 时会自动选中。多个 Target 共存时，也可以在 `workspace.json` 顶层设置 `"defaultTarget": "fabric-1.21.1"`，将它作为省略参数时的默认值。

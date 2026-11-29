@@ -71,43 +71,31 @@ async function commitStaged(root, ui) {
 
 export async function runMenu(root, ui) {
   let current;
-  let multiple = false;
   // Intake and Git are still available when the Target configuration needs repair.
   const reportError = ui.error ?? ui.write;
   try {
     const workspace = await loadWorkspace(root);
-    multiple = workspace.targets.length > 1;
-    if (!multiple || workspace.defaultTarget) current = selectTarget(workspace, workspace.defaultTarget);
+    if (workspace.targets.length === 1 || workspace.defaultTarget) current = selectTarget(workspace);
   } catch (error) {
     reportError(error.message);
   }
 
-  async function chooseTarget(switching = false) {
+  async function chooseTarget() {
     const workspace = await loadWorkspace(root);
-    multiple = workspace.targets.length > 1;
     current = workspace.targets.find(target => target.id === current?.id);
     const preferred = current?.id ?? workspace.defaultTarget;
-    if (!multiple || (!switching && preferred)) {
+    if (workspace.targets.length === 1 || preferred) {
       current = selectTarget(workspace, preferred);
       return current;
     }
-    const labels = workspace.targets.map(target => {
-      const suffix = target.id === current?.id ? '（当前）' : target.id === workspace.defaultTarget ? '（默认）' : '';
-      return target.id + suffix;
-    });
-    const details = workspace.targets.map(target => ({ detail: target.path, meta: ['产物  ' + target.artifacts.join(', ')] }));
-    const index = await ui.choose('选择 Target', labels, {
-      section: 'SELECT TARGET', context: path.basename(root), descriptions: details,
-    });
-    if (index === null) return null;
-    current = workspace.targets[index];
+    const { pickTarget } = await import('./menu-targets.mjs');
+    current = await pickTarget(root, workspace, current, ui);
     return current;
   }
 
   for (;;) {
-    const actions = multiple ? homeActions : homeActions.slice(0, 4);
-    const labels = actions.map(action => action.label);
-    const details = actions.map(action => action.detail);
+    const labels = homeActions.map(action => action.label);
+    const details = homeActions.map(action => action.detail);
     const choice = await ui.choose('Packsmith', labels, {
       backLabel: '退出', descriptions: details,
       home: { workspace: path.basename(root), version: pkg.version, target: current?.id ?? '待选择' },
@@ -119,7 +107,8 @@ export async function runMenu(root, ui) {
       } else if (choice === 3) {
         await commitStaged(root, ui);
       } else if (choice === 4) {
-        await chooseTarget(true);
+        const { manageTargets } = await import('./menu-targets.mjs');
+        current = await manageTargets(root, current, ui);
       } else {
         const target = await chooseTarget();
         if (!target) continue;

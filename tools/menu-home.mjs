@@ -10,8 +10,8 @@ export const homeActions = [
     source: 'Target 配置与 Pakku 锁文件', result: '检查结果或 dist/ 下的整合包' },
   { group: 'REPOSITORY', icon: '±', name: 'Commit Staged Changes', label: '提交已暂存的改动', detail: '使用 czg 提交 Git 暂存区的改动',
     source: 'Git 暂存区', result: '当前分支上的本地提交' },
-  { group: 'CONTEXT', icon: '↔', name: 'Switch Target', label: '切换 Target', detail: '选择本次审查或构建的整合包',
-    source: 'workspace.json 中的 Target', result: '切换本次菜单使用的 Target' },
+  { group: 'CONTEXT', icon: '↔', name: 'Manage Targets', label: '管理 Target', detail: '切换、新建、登记或移除 Target',
+    source: 'workspace.json 与 packs/ 下的工程', result: '更新工作区或切换当前 Target' },
 ];
 
 export function renderHome({ version = '', workspace = '', target = '', options = [], active = 0,

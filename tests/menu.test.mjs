@@ -17,7 +17,8 @@ test('多 Target 菜单记住当前选择，取消切换后仍使用原目标', 
 
   const prompts = [];
   const homeTargets = [];
-  const actions = ['检查与构建', 'neo', null, '切换 Target', null, '检查与构建', null, '切换 Target', 'fabric', null];
+  const actions = ['检查与构建', 'neo', null, '管理 Target', '切换当前 Target', null,
+    '检查与构建', null, '管理 Target', '切换当前 Target', 'fabric', null];
   await runMenu(root, {
     choose(title, labels, { home } = {}) {
       prompts.push(title);
