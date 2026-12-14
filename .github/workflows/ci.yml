@@ -22,8 +22,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: ./.github/actions/setup
       - id: plan
-        run: node tools/ci.mjs plan
+        run: node node_modules/@packsmith/cli/tools/ci.mjs plan
 
   test:
     needs: plan
@@ -38,12 +39,21 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-        with:
-          pakku: ${{ matrix.os == 'ubuntu-24.04' && needs.plan.outputs.verify_build == 'true' && 'true' || 'false' }}
-      - run: pnpm test
-      - if: matrix.os == 'ubuntu-24.04' && needs.plan.outputs.verify_build == 'true'
-        run: pnpm verify:build
-      - run: node tools/ci.mjs clean
+      - run: pnpm mp help
+      - run: pnpm targets
+      # Linux exports are checked in the per-Target build job.
+      - if: matrix.os == 'windows-2025' && needs.plan.outputs.verify_build == 'true'
+        uses: ./.github/actions/pakku
+      - name: Check the installed CLI against each Windows Target
+        if: matrix.os == 'windows-2025' && needs.plan.outputs.verify_build == 'true'
+        shell: pwsh
+        run: |
+          $workspace = Get-Content -Raw -Encoding utf8 -LiteralPath workspace.json | ConvertFrom-Json
+          foreach ($target in $workspace.targets) {
+            pnpm check --target $target.id
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - run: node node_modules/@packsmith/cli/tools/ci.mjs clean
 
   build:
     needs: plan
@@ -60,6 +70,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - uses: ./.github/actions/pakku
       - name: Build Target
         id: build
         env:
@@ -68,7 +79,7 @@ jobs:
           CURSEFORGE_API_KEY: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch' && (github.ref_name == github.event.repository.default_branch || github.ref_protected) && secrets.CURSEFORGE_API_KEY || '' }}
         run: |
           if [ -z "$CURSEFORGE_API_KEY" ]; then unset CURSEFORGE_API_KEY; fi
-          node tools/ci.mjs build
+          node node_modules/@packsmith/cli/tools/ci.mjs build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: preview-${{ matrix.target }}

@@ -7,22 +7,21 @@ settings:
 importers:
 
   .:
-    dependencies:
-      fflate:
-        specifier: 0.8.2
-        version: 0.8.2
-      smol-toml:
-        specifier: 1.9.1
-        version: 1.9.1
-      yauzl:
-        specifier: 3.4.0
-        version: 3.4.0
     devDependencies:
+      '@packsmith/cli':
+        specifier: file:vendor/packsmith-cli-3.0.0-dev.1.tgz
+        version: file:vendor/packsmith-cli-3.0.0-dev.1.tgz
       czg:
         specifier: 1.14.0
         version: 1.14.0
 
 packages:
+
+  '@packsmith/cli@file:vendor/packsmith-cli-3.0.0-dev.1.tgz':
+    resolution: {integrity: sha512-zPCdgv5FKbwOWDaWutTSkN8vaQhRLLPLsoDd/SB9x3LgD4RFNuPD3eCEABPJOgZkeAKqNlCiHLsDIXB7OdrKxQ==, tarball: file:vendor/packsmith-cli-3.0.0-dev.1.tgz}
+    version: 3.0.0-dev.1
+    engines: {node: 24.x}
+    hasBin: true
 
   czg@1.14.0:
     resolution: {integrity: sha512-pO0VNReAHu6TSArr655pYRyShn6n2MX2ohMIz/jIugbI2UkeqSGp46zIOsYKORi9l1WNcdkbCiLKc8lolCr2Tw==}
@@ -44,6 +43,12 @@ packages:
     engines: {node: '>=12'}
 
 snapshots:
+
+  '@packsmith/cli@file:vendor/packsmith-cli-3.0.0-dev.1.tgz':
+    dependencies:
+      fflate: 0.8.2
+      smol-toml: 1.9.1
+      yauzl: 3.4.0
 
   czg@1.14.0: {}
 
