@@ -11,7 +11,7 @@ module.exports = {
   confirmColorize: process.env.NO_COLOR === undefined && process.env.TERM !== 'dumb',
   messages: {
     type: '这次改动属于哪一类？',
-    customScope: '改了哪部分？可填配方、Mod 名或 Target ID，回车跳过',
+    customScope: '改了哪部分？可填配方、Mod 名或实例 ID，回车跳过',
     subject: '用一句话说明改了什么',
     confirmCommit: '按这个标题提交？',
   },

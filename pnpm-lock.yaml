@@ -9,17 +9,17 @@ importers:
   .:
     devDependencies:
       '@packsmith/cli':
-        specifier: file:vendor/packsmith-cli-3.0.0-dev.1.tgz
-        version: file:vendor/packsmith-cli-3.0.0-dev.1.tgz
+        specifier: file:vendor/packsmith-cli-3.0.0-dev.5.tgz
+        version: file:vendor/packsmith-cli-3.0.0-dev.5.tgz
       czg:
         specifier: 1.14.0
         version: 1.14.0
 
 packages:
 
-  '@packsmith/cli@file:vendor/packsmith-cli-3.0.0-dev.1.tgz':
-    resolution: {integrity: sha512-zPCdgv5FKbwOWDaWutTSkN8vaQhRLLPLsoDd/SB9x3LgD4RFNuPD3eCEABPJOgZkeAKqNlCiHLsDIXB7OdrKxQ==, tarball: file:vendor/packsmith-cli-3.0.0-dev.1.tgz}
-    version: 3.0.0-dev.1
+  '@packsmith/cli@file:vendor/packsmith-cli-3.0.0-dev.5.tgz':
+    resolution: {integrity: sha512-qcKB9z8BJ4aGOLDZI3TvaLSN8u6siBw/rs8HPaG49NYEcXaLYnBeeaRVzDTPhk92OfOaI5cuA0h8v492U3I7WQ==, tarball: file:vendor/packsmith-cli-3.0.0-dev.5.tgz}
+    version: 3.0.0-dev.5
     engines: {node: 24.x}
     hasBin: true
 
@@ -44,7 +44,7 @@ packages:
 
 snapshots:
 
-  '@packsmith/cli@file:vendor/packsmith-cli-3.0.0-dev.1.tgz':
+  '@packsmith/cli@file:vendor/packsmith-cli-3.0.0-dev.5.tgz':
     dependencies:
       fflate: 0.8.2
       smol-toml: 1.9.1
