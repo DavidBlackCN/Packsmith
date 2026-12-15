@@ -9,7 +9,14 @@ description: 对照 Minecraft 实机与 Packsmith 实例，按功能整理 Mod�
 
 - 用户说“这次测试”且已有采集时，沿用 `.intake/current/manifest.json`。用户要重新采集时运行 `pnpm intake "<游戏目录>" --target <id>`，成功后会替换上一批采集和各实例的审查、提案。没有采集也没有路径时，请用户提供直接包含 `mods/` 或 `config/` 的游戏目录。
 - 运行 `pnpm review`。多个实例时按用户指定的 `--target <id>` 或工程的默认值操作。没有默认值时列出目标供选择。用户要求离线时加 `--offline`。同一批实机文件可以直接对照其他实例。各实例的审查位于 `.intake/current/targets/<id>/`。本轮刚刚对照过、实例也未改动时，可核对 `scanId`、实例和联网模式，复用该目录下的 `review.json`。
-- `manifest.json` 提供 JAR 声明、启用状态和快照路径，`review.json` 提供正式文件映射、锁内及平台发布文件、冲突和读取问题。先按用户要保留的功能缩小候选，再看相关文本。
+- 采集摘要见 `.intake/current/report.md`，所选实例的对照结果见 `.intake/current/targets/<id>/report.md`。先说明本轮改动、哪些还没进入实例，以及需要维护者决定的事项。首次采集、更换实机目录或存档范围后，只描述当前状态。切换对照实例时，实机变化仍以采集时的历史记录为准。
+- `manifest.json` 提供 JAR 声明、按文件名判断的启用状态和快照路径，`review.json` 提供正式文件映射、锁内及平台发布文件、冲突和读取问题。根据用户想保留的功能缩小候选，再看相关文本。离线时区分尚未查询与确实读取失败。解压的资源包和光影按整包说明。
+
+## 按需查找配置
+
+1. 在所选实例的 `review.json` 里检查 `items` 中 `kind` 为 `config` 的条目。游戏相对路径在 `comparison.mappings` 中有实际分发位置才算已托管。区分 `config/` 与 `defaultconfigs/` 下的同名文件，分别核对公共、客户端和服务端的位置。仅有 `recommendations` 不能说明用户要分发它。`missingConfigs` 列出已托管但本次实机未检出的配置，先核实用途，保留正式文件。
+2. 日常只审查已托管配置。用户明确要求导入文件或查找游戏内改动时，再看映射为空的未托管配置。知道路径就直接定位。要找近期改动，在 `manifest.json` 中确认 `previousComparison.status` 为 `compared`，再用 `previousComparison.added` 和 `previousComparison.changed` 中的路径筛选这些文件。没有上次记录时，按 Mod、目录或文件名缩小范围。
+3. 先排除用户名缓存、设备指纹、玩家音量和特定服务器或世界的记录。不要把个人标识、服务器地址或凭据写进提案。按需运行 `pnpm --silent review --file "<游戏相对路径>" --target <id>`，比较实机文本与各侧正式版本。若未托管文件只有当前文本和历史指纹，只能说明文件有变化和当前取值。要判断某个键改了多少，需另有旧文本作为依据。
 
 ## 找出功能实际用到的内容
 
