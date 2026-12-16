@@ -44,7 +44,28 @@ description: 对照 Minecraft 实机与 Packsmith 实例，按功能整理 Mod�
 
 ## 预览和应用选中的功能
 
-将提案保存为 `.intake/current/targets/<id>/proposal.json`。填写当前清单的 `scanId`、实例 ID 和各个功能的操作。文件有多处改动而用户只选其中一部分时，用 `content` 给出基于正式版本合并后的完整文本。二进制文件的 `redistributable` 需要维护者确认或明确的许可依据。[提案格式与命令](../../../README.md#把选中的功能写入实例)
+将提案保存为 `.intake/current/targets/<id>/proposal.json`。下面的示例复制整份脚本。按实际采集结果替换 `scanId`、实例 ID 和路径。
+
+```json
+{
+  "schema": 1,
+  "scanId": "本次采集的 scanId",
+  "target": "fabric-1.21.1",
+  "features": [{
+    "id": "plate",
+    "title": "压板配方",
+    "operations": [{
+      "type": "file",
+      "path": "kubejs/server_scripts/press.js",
+      "destination": ".pakku/overrides/kubejs/server_scripts/press.js",
+      "side": "common"
+    }]
+  }]
+}
+```
+
+- 文件的 `side` 取 `common`、`client` 或 `server`。只保留部分改动时，用 `content` 给出基于正式版本合并后的完整 UTF-8 文本，最多 256 KiB。二进制资源经维护者确认或有明确分发许可后才可写 `redistributable: true`。
+- 依赖用 `type: "dependency"`。`action` 为 `add`、`update` 或 `replace` 时，填写候选 JAR 的 `path` 和精确匹配的 `platform`（`modrinth` 或 `curseforge`）。更新或替换时另用 `from` 指定原项目的 `pakku_id`。移除只填 `type`、`action: "remove"` 和 `from`。换成无关联的其他项目时，在同一功能里分别移除和添加。
 
 1. 用 `pnpm --silent preview --feature <id> --target <target> --json`，多选时重复 `--feature`。读取 `id` 和 `plan`，查看 `directory` 下的 `changes.diff`。在对话里说明会增改哪些行、放在哪一侧，以及 Pakku 增删或更换的直接和连带依赖。
 2. 维护者批准展示的差异后，用该编号运行 `pnpm --silent apply --prepared <编号> --target <target> --json`。若维护者缩小范围，按新范围另做预览。新出现的依赖、移除或覆盖也应列入批准范围。
