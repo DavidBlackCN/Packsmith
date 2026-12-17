@@ -19,7 +19,7 @@ pnpm build --target fabric-1.21.1
 
 ## 从 GitHub 下载预览包
 
-1. 暂存改动后，用 Git、编辑器或工作台的 **提交改动** 完成提交，再推送到开发分支。请保留 `vendor/` 里的工具包，CI 和本地都从这里安装 Packsmith。
+1. 暂存改动后，用 Git、编辑器或工作台的 **提交改动** 完成提交，再推送到开发分支。升级 Packsmith 时，一起提交 `package.json` 和 `pnpm-lock.yaml`，让 CI 与本地安装同一版本。
 2. 在 GitHub 的 **Actions → CI** 打开这次运行，从 **Artifacts** 下载 `preview-<实例 ID>`，解压后取出整合包。预览保留 14 天。
 
 分支推送和 PR 通常只构建受影响的实例。只改说明文档时可能没有预览包。要重新构建全部实例，选 **Actions → CI → Run workflow**。
