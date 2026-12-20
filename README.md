@@ -22,7 +22,7 @@ pnpm menu
 | 想做什么 | 从哪里开始 |
 | --- | --- |
 | [新建整合包、导入 MRPACK 或迁移到新版](docs/instances.md) | 管理工程 |
-| [添加或更新 Mod、资源包和光影](docs/content.md) | 管理当前实例 |
+| [添加或更新 Mod、资源包、光影和数据包](docs/content.md) | 管理当前实例 |
 | [导入已经测试过的 Mod](docs/intake.md) | 从实机采集 → 对照与应用 |
 | [找到刚在游戏里改过的配置](docs/intake.md#查找和导入配置) | 管理当前实例 → 配置管理 |
 | [让 AI 助手只保留指定配方或设置](docs/intake.md#只保留部分配方或设置) | 对照与应用 → 按功能提案选择 |
